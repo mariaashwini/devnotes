@@ -17,4 +17,24 @@ describe('validate', () => {
 
     expect(() => validate(withoutSecret)).toThrow(/JWT_SECRET is missing/);
   });
+
+  it('NFR-5: validate() rejects a FRONTEND_URL with a trailing slash or a path', () => {
+    for (const FRONTEND_URL of ['http://localhost:5173/', 'http://localhost:5173/app']) {
+      expect(() => validate({ ...validEnv, FRONTEND_URL })).toThrow(
+        /FRONTEND_URL must be an origin only/,
+      );
+    }
+    expect(() => validate(validEnv)).not.toThrow();
+  });
+
+  it('NFR-2: validate() requires JWT_EXPIRES_IN to be a number followed by s, m, h or d', () => {
+    for (const JWT_EXPIRES_IN of ['1 hour', 'h', '1w', '60', '-1h']) {
+      expect(() => validate({ ...validEnv, JWT_EXPIRES_IN })).toThrow(
+        /JWT_EXPIRES_IN must be a number followed by s, m, h or d/,
+      );
+    }
+    for (const JWT_EXPIRES_IN of ['3600s', '60m', '1h', '7d']) {
+      expect(() => validate({ ...validEnv, JWT_EXPIRES_IN })).not.toThrow();
+    }
+  });
 });

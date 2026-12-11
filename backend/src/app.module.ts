@@ -24,6 +24,8 @@ import {
         autoLoadEntities: true,
         synchronize: false,
         migrationsRun: false,
+        // NFR-6: never log SQL or its parameters
+        logging: false,
       }),
     }),
     // NFR-3: global limit of 100 requests per 60 seconds per client

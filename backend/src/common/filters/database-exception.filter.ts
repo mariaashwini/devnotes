@@ -16,6 +16,10 @@ interface DriverError extends Error {
  * Maps database errors to HTTP responses in Nest's default error shape.
  * The response never contains SQL, parameters or stack traces; the real
  * error is logged on the server only.
+ *
+ * Only QueryFailedError is caught here. Other errors fall through to Nest's
+ * default handler, which also returns a generic 500 ("Internal server error")
+ * with no stack trace.
  */
 @Catch(QueryFailedError)
 export class DatabaseExceptionFilter implements ExceptionFilter {

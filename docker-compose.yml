@@ -3,6 +3,8 @@ services:
   db:
     image: mariadb:11
     restart: unless-stopped
+    # These credentials are for local development only. Never reuse them
+    # anywhere else (staging, production or any shared database).
     environment:
       MARIADB_ROOT_PASSWORD: root
       MARIADB_DATABASE: devnotes

@@ -7,6 +7,7 @@ import {
   IsNotEmpty,
   IsString,
   IsUrl,
+  Matches,
   Max,
   Min,
   MinLength,
@@ -50,8 +51,10 @@ export class EnvironmentVariables {
   })
   JWT_SECRET: string;
 
-  @IsString()
-  @IsNotEmpty()
+  // A number plus a unit, e.g. 3600s, 60m, 1h, 7d
+  @Matches(/^\d+(s|m|h|d)$/, {
+    message: '$property must be a number followed by s, m, h or d (e.g. 1h)',
+  })
   JWT_EXPIRES_IN: string;
 
   // require_tld: false allows http://localhost:5173
@@ -69,15 +72,27 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
   });
   const errors = validateSync(env);
 
-  if (errors.length > 0) {
-    const details = errors
-      .map((error) =>
-        config[error.property] === undefined
-          ? `  - ${error.property} is missing`
-          : // class-validator messages already start with the variable name
-            `  - ${Object.values(error.constraints ?? {}).join('; ')}`,
-      )
-      .join('\n');
+  const messages = errors.map((error) =>
+    config[error.property] === undefined
+      ? `  - ${error.property} is missing`
+      : // class-validator messages already start with the variable name
+        `  - ${Object.values(error.constraints ?? {}).join('; ')}`,
+  );
+
+  // NFR-5: cors compares the browser's Origin header (scheme://host[:port])
+  // with FRONTEND_URL exactly, so a trailing slash or a path would block the
+  // frontend. Checked only once FRONTEND_URL is a valid URL.
+  if (!errors.some((error) => error.property === 'FRONTEND_URL')) {
+    const origin = new URL(env.FRONTEND_URL).origin;
+    if (origin !== env.FRONTEND_URL) {
+      messages.push(
+        `  - FRONTEND_URL must be an origin only, with no trailing slash or path (e.g. ${origin})`,
+      );
+    }
+  }
+
+  if (messages.length > 0) {
+    const details = messages.join('\n');
     throw new Error(
       `Invalid environment variables (check backend/.env against .env.example):\n${details}`,
     );

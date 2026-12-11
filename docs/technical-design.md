@@ -284,7 +284,7 @@ Login returns a signed JWT that is valid for 1 hour. A guard checks it on every 
 **Register and login**
 
 1. `POST /auth/register` validates the DTO, lowercases the username, and hashes the password with `bcrypt.hash(password, 12)`.
-2. The user is inserted. If the username is taken, the unique index rejects it and the error filter turns that into 409. Checking first and then inserting is not enough on its own, because two requests can arrive at the same moment.
+2. The user is inserted. If the username is taken, the unique index rejects it and the auth service catches that duplicate-key error and returns 409 "Username already taken". Checking first and then inserting is not enough on its own, because two requests can arrive at the same moment.
 3. `POST /auth/login` loads the user with `password_hash` (explicitly selected) and compares with `bcrypt.compare`. An unknown username and a wrong password both return the same 401 message.
 4. Both endpoints return `{ accessToken, user }`. The token payload is `{ sub: userId, username }`, signed with `JWT_SECRET`, expiring after `JWT_EXPIRES_IN`.
 
@@ -355,7 +355,7 @@ if (tag) {
 **Validation:** one global pipe validates every request against its DTO. The rules come from the requirements doc's validation table.
 
 ```ts
-// main.ts
+// configure-app.ts (called by main.ts and the e2e tests)
 app.use(helmet());
 app.enableCors({ origin: [config.get('FRONTEND_URL')] }); // array: other origins get no CORS header
 app.useGlobalPipes(new ValidationPipe({
@@ -388,8 +388,10 @@ IDs in URLs go through `ParseUUIDPipe`, so `/posts/abc` returns 400 instead of r
 
 | Database error | HTTP response |
 | --- | --- |
-| `ER_DUP_ENTRY` on `users.username` | 409 "Username already taken" |
+| `ER_DUP_ENTRY` (any table) | 409 "Already exists" |
 | Any other database error | 500 "Something went wrong" (details only in server logs) |
+
+**Decision (409 messages):** the filter stays generic and always says "Already exists", because it cannot know which field was duplicated. In PR 2 the auth service catches the duplicate username itself and returns 409 "Username already taken", so the register form can show the message under the username field. Errors that are not database errors fall through to Nest's default handler, which also returns a generic 500 with no stack trace.
 
 **Security measures**
 
@@ -402,6 +404,8 @@ IDs in URLs go through `ParseUUIDPipe`, so `/posts/abc` returns 400 instead of r
 | NFR-5 | `enableCors({ origin: [FRONTEND_URL] })` and `helmet()`; the array form means only `FRONTEND_URL` gets an `Access-Control-Allow-Origin` header |
 | NFR-6 | Production error filter returns generic messages; TypeORM query logging off in production |
 | NFR-7 | `.env` in `.gitignore`; CI uses its own test values; the app checks required variables at startup |
+
+**Note (reverse proxy):** the throttler counts requests per client IP. Behind a reverse proxy or load balancer every request comes from the proxy's IP, so set `app.set('trust proxy', 1)` in `main.ts` when deploying that way; Express then takes the client IP from `X-Forwarded-For`. Leave it off when the app is reached directly, or clients could fake their IP with that header.
 
 SQL injection is covered by TypeORM's parameters (`:tag`, `:id` above). Never build a query by joining strings with user input.
 

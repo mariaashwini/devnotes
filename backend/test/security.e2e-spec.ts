@@ -29,6 +29,23 @@ describe('Security (e2e)', () => {
     expect(other.headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('NFR-5: CORS preflight (OPTIONS) allows FRONTEND_URL and gives no header to a foreign origin', async () => {
+    const allowed = await request(app.getHttpServer())
+      .options('/')
+      .set('Origin', frontendUrl)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type,authorization');
+    expect(allowed.status).toBe(204);
+    expect(allowed.headers['access-control-allow-origin']).toBe(frontendUrl);
+    expect(allowed.headers['access-control-allow-methods']).toContain('POST');
+
+    const other = await request(app.getHttpServer())
+      .options('/')
+      .set('Origin', 'http://evil.example.com')
+      .set('Access-Control-Request-Method', 'POST');
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('NFR-5: security headers are present', async () => {
     const res = await request(app.getHttpServer()).get('/');
 
