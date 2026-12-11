@@ -1,0 +1,22 @@
+# MariaDB for local development: docker compose up -d
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    # These credentials are for local development only. Never reuse them
+    # anywhere else (staging, production or any shared database).
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: devnotes
+      MARIADB_USER: devnotes
+      MARIADB_PASSWORD: devnotes
+    ports:
+      # Only reachable from this machine, not the local network.
+      - '127.0.0.1:3306:3306'
+    volumes:
+      - devnotes-db:/var/lib/mysql
+      # Creates devnotes_test for e2e tests (runs on first start only).
+      - ./docker/mariadb-init:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  devnotes-db:
