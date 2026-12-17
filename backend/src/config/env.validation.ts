@@ -72,12 +72,16 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
   });
   const errors = validateSync(env);
 
-  const messages = errors.map((error) =>
-    config[error.property] === undefined
-      ? `  - ${error.property} is missing`
-      : // class-validator messages already start with the variable name
-        `  - ${Object.values(error.constraints ?? {}).join('; ')}`,
-  );
+  const messages: string[] = [];
+  for (const error of errors) {
+    if (config[error.property] === undefined) {
+      messages.push(`  - ${error.property} is missing`);
+    } else {
+      // class-validator messages already start with the variable name
+      const details = Object.values(error.constraints ?? {}).join('; ');
+      messages.push(`  - ${details}`);
+    }
+  }
 
   // NFR-5: cors compares the browser's Origin header (scheme://host[:port])
   // with FRONTEND_URL exactly, so a trailing slash or a path would block the

@@ -86,7 +86,7 @@ The backend enforces every rule and returns 400 with a message per field. The fr
 | Field | Rules | Error message |
 | --- | --- | --- |
 | Username | Required; 3–30 characters; letters, numbers and `_` only; stored in lowercase; unique | "Username must be 3–30 letters, numbers or underscores" |
-| Password | Required; 8–72 characters; not shown in any response or log | "Password must be 8–72 characters" |
+| Password | Required; 8–72 characters and at most 72 bytes; not shown in any response or log | "Password must be 8–72 characters (max 72 bytes)" |
 | Post title | Required; 3–200 characters after trimming | "Title must be 3–200 characters" |
 | Post body | Required; 1–20,000 characters; Markdown | "Body is required (max 20,000 characters)" |
 | Tags | Optional; up to 5 per post; each 2–30 characters; lowercase letters, numbers and `-` | "Up to 5 tags, each 2–30 letters, numbers or hyphens" |
@@ -94,7 +94,7 @@ The backend enforces every rule and returns 400 with a message per field. The fr
 | Page size (`limit`) | Optional; 1–50; default 10 for posts, 20 for tags and users | "limit must be between 1 and 50" |
 | IDs in URLs | Must be a valid UUID | 400 "Invalid id" (not 500) |
 
-The password maximum is 72 because bcrypt, the hashing method, ignores anything longer.
+The password maximum is 72 because bcrypt, the hashing method, ignores anything after the first 72 bytes. Most characters are 1 byte, but letters such as "é" take 2 bytes in UTF-8, so a password must also be at most 72 bytes.
 
 ## Non-functional requirements
 

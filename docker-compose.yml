@@ -3,6 +3,9 @@ services:
   db:
     image: mariadb:11
     restart: unless-stopped
+    # The app stores DATETIME as UTC and refuses to start otherwise
+    # (DatabaseTimeZoneCheck), so the database session must be UTC too.
+    command: --default-time-zone=+00:00
     # These credentials are for local development only. Never reuse them
     # anywhere else (staging, production or any shared database).
     environment:

@@ -67,6 +67,10 @@ devnotes/
 │   │   │   │   ├── cursor.spec.ts
 │   │   │   │   ├── page-query.dto.ts  # ?cursor & ?limit validation
 │   │   │   │   └── page.type.ts       # Page<T> = { items, nextCursor }
+│   │   │   ├── database/
+│   │   │   │   ├── is-duplicate-entry.ts            # true for MariaDB ER_DUP_ENTRY errors
+│   │   │   │   ├── database-time-zone.check.ts      # refuses to start unless the database is in UTC
+│   │   │   │   └── database-time-zone.check.spec.ts
 │   │   │   ├── decorators/
 │   │   │   │   └── current-user.decorator.ts
 │   │   │   └── filters/
@@ -80,12 +84,14 @@ devnotes/
 │   │   │   ├── auth-user.type.ts          # { id, username } from the token
 │   │   │   └── dto/
 │   │   │       ├── register.dto.ts
+│   │   │       ├── register.dto.spec.ts
 │   │   │       ├── login.dto.ts
 │   │   │       └── auth-response.dto.ts   # { accessToken, user }
 │   │   ├── users/
 │   │   │   ├── users.module.ts
 │   │   │   ├── users.controller.ts        # GET /users
 │   │   │   ├── users.service.ts
+│   │   │   ├── users.service.spec.ts
 │   │   │   ├── user.entity.ts
 │   │   │   └── dto/
 │   │   │       └── user-response.dto.ts
@@ -120,9 +126,14 @@ devnotes/
 │       ├── setup-e2e.ts                   # refuses to run unless DB_NAME ends in _test
 │       ├── helpers/
 │       │   ├── test-app.ts                # boots the app, runs migrations, clears tables
-│       │   └── auth.helper.ts             # registers a user, returns its token
+│       │   ├── test-db-guard.ts           # assertTestDatabaseName: DB_NAME must end in _test
+│       │   ├── auth.helper.ts             # registers a user, returns its token
+│       │   └── secrets.helper.ts          # fails a test if a response contains a password hash
+│       ├── test-db-guard.e2e-spec.ts
 │       ├── auth.e2e-spec.ts
 │       ├── users.e2e-spec.ts
+│       ├── timestamps.e2e-spec.ts         # join dates stay right with Node outside UTC
+│       ├── security.e2e-spec.ts
 │       ├── posts.e2e-spec.ts
 │       ├── comments.e2e-spec.ts
 │       └── tags.e2e-spec.ts
@@ -144,9 +155,12 @@ devnotes/
         │   ├── comments.api.ts
         │   └── tags.api.ts
         ├── auth/
-        │   ├── AuthContext.tsx            # token + user, signIn, signOut
+        │   ├── AuthContext.tsx            # AuthProvider: token + user, signIn, signOut, check on page load
+        │   ├── useAuth.ts                 # the context and the useAuth() hook
+        │   ├── session.ts                 # reads and writes token + user in localStorage
         │   └── RequireAuth.tsx            # redirects visitors to /login?next=
         ├── hooks/
+        │   ├── useCursorList.ts           # generic useInfiniteQuery for every cursor list; nextCursor null = no next page
         │   ├── usePosts.ts                # useInfiniteQuery, usePost, useCreatePost, useDeletePost
         │   ├── useComments.ts             # useAddComment
         │   ├── useTags.ts
@@ -171,7 +185,11 @@ devnotes/
         │   └── NotFoundPage.tsx           # catch-all route
         └── utils/
             ├── parseTags.ts               # split on commas, trim, lowercase, dedupe
-            └── validation.ts              # form rules matching the backend DTO limits
+            ├── redirect.ts                # loginPathFor, safeNextPath (blocks open redirects)
+            ├── redirect.spec.ts
+            ├── date.ts                    # formatDate: "8 Dec 2026"
+            ├── validation.ts              # form rules matching the backend DTO limits
+            └── validation.spec.ts
 ```
 
 Each backend feature folder follows the same pattern: `*.module.ts` wires it up, `*.controller.ts` handles HTTP only, `*.service.ts` holds the logic and database work, `*.entity.ts` defines the table, and `dto/` holds request and response shapes.
@@ -228,6 +246,7 @@ Five tables: four entities plus the `post_tags` linking table. All tables use th
 **Design notes**
 
 - **Body is MEDIUMTEXT, not TEXT.** TEXT holds 65,535 *bytes*. In `utf8mb4` one character can take 4 bytes, so 20,000 characters can need 80,000 bytes.
+- **Timestamps are UTC.** `DATETIME` has no time zone, so the app fixes one: the TypeORM options set `timezone: 'Z'`, which makes mysql2 read and write `DATETIME` values as UTC (without it, they shift by the Node process's offset). `created_at` is filled in by MariaDB (`DEFAULT CURRENT_TIMESTAMP(6)`) in its own session time zone, so **the database must run in UTC too**: `docker-compose.yml` and CI start MariaDB with `--default-time-zone=+00:00` (or, for a native MariaDB install, add `default_time_zone='+00:00'` under `[mysqld]` in my.ini and restart MariaDB), and `DatabaseTimeZoneCheck` makes the app refuse to start if the session time zone isn't UTC.
 - **`DATETIME(6)`** stores microseconds, so two posts almost never share a timestamp. The cursor still uses `id` as a tie-breaker for when they do.
 - **Foreign-key indexes** are created by MariaDB automatically. The only extra index is (`created_at`, `id`) on posts, which makes the newest-first query fast.
 - **Deleting a post** removes its comments and its `post_tags` rows through `CASCADE`. Tags themselves stay, even if no post uses them any more.
@@ -286,6 +305,7 @@ Login returns a signed JWT that is valid for 1 hour. A guard checks it on every 
 1. `POST /auth/register` validates the DTO, lowercases the username, and hashes the password with `bcrypt.hash(password, 12)`.
 2. The user is inserted. If the username is taken, the unique index rejects it and the auth service catches that duplicate-key error and returns 409 "Username already taken". Checking first and then inserting is not enough on its own, because two requests can arrive at the same moment.
 3. `POST /auth/login` loads the user with `password_hash` (explicitly selected) and compares with `bcrypt.compare`. An unknown username and a wrong password both return the same 401 message.
+   - **Timing protection:** when the username doesn't exist, the service still runs one `bcrypt.compare`, against `DUMMY_HASH` (a cost-12 hash of random bytes). Otherwise an unknown username would answer in a few milliseconds and a wrong password in about 250 ms, and the difference would reveal which usernames exist. A unit test checks that `DUMMY_HASH` uses the same cost as `BCRYPT_COST`, so raising one without the other fails.
 4. Both endpoints return `{ accessToken, user }`. The token payload is `{ sub: userId, username }`, signed with `JWT_SECRET`, expiring after `JWT_EXPIRES_IN`.
 
 **Protecting endpoints**
@@ -304,7 +324,11 @@ create(@CurrentUser() user: AuthUser, @Body() dto: CreatePostDto) {
 **Frontend**
 
 - `AuthContext` keeps the token and user in `localStorage` so a page refresh keeps you signed in, and the API client adds the `Authorization` header to every request.
-- On any 401, the client clears the token and redirects to `/login?next=<current page>`. After signing in, the app returns to `next`.
+- **401 handling** in `api/client.ts`, three cases:
+  1. A 401 on a request that sent a token means the session expired: the client clears the token and user and goes to `/login?next=<current page>`. After signing in, the app returns to `next`, but only if it is a path inside the app (`safeNextPath`, which blocks open redirects).
+  2. A 401 from `POST /auth/login` never redirects: it means a wrong username or password, and the sign-in form shows "Invalid username or password" itself.
+  3. A 401 from `GET /auth/me`, the check on page load, signs the user out without redirecting, so a visitor with an old token just sees the page signed out (`RequireAuth` still sends them to sign in on protected pages).
+  A 401 on a request that sent no token is left to the page.
 - `RequireAuth` wraps `/posts/new`, so visitors are redirected before the form loads.
 - Sign out just clears the stored token. Tokens can't be revoked before they expire; that's an accepted limitation of a 1-hour token without refresh.
 
@@ -439,14 +463,16 @@ All screens use Ant Design components instead of hand-written CSS. `main.tsx` wr
 | Screen or piece | Ant Design components |
 | --- | --- |
 | Header (`AppLayout`) | `Layout`, `Layout.Header`, `Menu` (horizontal: Posts, Tags, Users), `Button`, `Typography.Text` |
-| Post list, posts for a tag | `List`, `Card`, `Tag`, `Button` (Load more), `Skeleton` while loading, `Empty` when there are no posts |
-| Post detail | `Typography.Title`, `Tag`, `Popconfirm` on Delete, `Divider`, `List` for comments, `Input.TextArea` + `Button` for a new comment |
+| Post list, posts for a tag | plain `map()` in a vertical `Flex`, `Card`, `Tag`, `Button` (Load more), `Skeleton` while loading, `Empty` when there are no posts |
+| Post detail | `Typography.Title`, `Tag`, `Popconfirm` on Delete, `Divider`, plain `map()` with `Flex`/`Typography` for comments, `Input.TextArea` + `Button` for a new comment |
 | New post | `Form`, `Form.Item` with `rules`, `Input`, `Tabs` (Write / Preview), `Input.TextArea` with `showCount`, `Button` |
-| Tag list, user list | `List`, `Typography.Text`, `Button` (Load more) |
-| Sign in, Register | `Form`, `Input`, `Input.Password`, `Button`, `Alert` for "Invalid username or password" |
+| Tag list, user list | plain `map()` in a vertical `Flex`, `Card` per row, `Typography.Text`, `Button` (Load more) |
+| Sign in, Register | `Form`, `Input`, `Input.Password`, `Button`, `Alert` (with `title`) for "Invalid username or password" |
 | Feedback | `message.success` after saving; `notification.error` for unexpected server errors |
 
 - **Form validation:** `Form.Item` `rules` (`required`, `min`, `max`, `pattern`) come from `utils/validation.ts`, which uses the same limits as the backend DTOs. When the server returns a 400 or 409, `form.setFields()` puts its message under the matching field.
+- **No `List`:** antd 6 deprecates `List` (it logs a warning in dev), and its replacement `Listy` is a virtualised list we don't need. Lists are a plain `items.map()` laid out with `Flex`, `Card` and `Typography`.
+- **`Alert` uses `title`:** antd 6 renamed `Alert`'s `message` prop to `title`; `message` still works but logs a deprecation warning.
 - **Tags input:** a plain `Input` with comma-separated tags, as in the requirements. `Select mode="tags"` would be a richer alternative, but it changes the agreed screen, so record that as a decision first if you want it.
 
 ## Testing and CI
@@ -457,7 +483,7 @@ Every acceptance criterion in the requirements doc becomes at least one automate
 | --- | --- | --- |
 | Unit | Vitest | Pure logic: cursor encode/decode, tag normalising, the post-ownership check |
 | End-to-end (API) | Vitest + Supertest + real MariaDB | Every endpoint: success, validation errors, 401/403/404/409, pagination with no duplicates or gaps |
-| Frontend | oxlint + TypeScript build | Type errors and lint rules; component tests are optional |
+| Frontend | oxlint + TypeScript build + Vitest (`npm test`) | Type errors and lint rules; unit tests for pure logic with security or validation impact (`utils/redirect.ts`, `utils/validation.ts`); component tests are optional |
 
 **E2E test setup:** run migrations once before all tests, and empty the tables before each test, so tests don't depend on each other. A small helper registers a user and returns its token, for tests that need to be signed in.
 
