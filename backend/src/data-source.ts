@@ -15,6 +15,8 @@ export default new DataSource({
   password: env.DB_PASSWORD,
   database: env.DB_NAME,
   charset: 'utf8mb4',
+  // Same as app.module.ts: DATETIME columns hold UTC.
+  timezone: 'Z',
   synchronize: false,
   migrationsRun: false,
   entities: ['dist/**/*.entity.js'],

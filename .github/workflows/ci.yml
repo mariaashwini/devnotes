@@ -57,9 +57,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: backend/package-lock.json
+      # Same as --default-time-zone=+00:00 in docker-compose.yml. Service
+      # containers can't be given server flags, so set it once here, before
+      # anything connects; every new connection then starts in UTC.
+      - name: Set the MariaDB time zone to UTC
+        run: docker exec ${{ job.services.mariadb.id }} mariadb -uroot -proot -e "SET GLOBAL time_zone = '+00:00'"
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # The real migration check: runs the compiled migrations (dist/) on an
+      # empty database with the TypeORM CLI, exactly as a deployment would.
+      # The e2e tests run them again from src/ (test/helpers/test-app.ts), but
+      # here they are already applied, so that run only covers local use.
       - run: npm run migration:run
       - run: npm test
       - run: npm run test:e2e
@@ -86,4 +95,5 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build

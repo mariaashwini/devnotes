@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import RequireAuth from './auth/RequireAuth.tsx'
 import AppLayout from './components/AppLayout.tsx'
 import LoginPage from './pages/LoginPage.tsx'
 import NewPostPage from './pages/NewPostPage.tsx'
@@ -15,8 +16,14 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<PostListPage />} />
-        {/* RequireAuth wraps /posts/new when auth arrives in PR 2. */}
-        <Route path="posts/new" element={<NewPostPage />} />
+        <Route
+          path="posts/new"
+          element={
+            <RequireAuth>
+              <NewPostPage />
+            </RequireAuth>
+          }
+        />
         <Route path="posts/:id" element={<PostDetailPage />} />
         <Route path="tags" element={<TagListPage />} />
         <Route path="tags/:name" element={<TagPostsPage />} />
