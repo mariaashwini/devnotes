@@ -1,6 +1,6 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { buildPage, decodeCursor, encodeCursor } from './cursor.js';
-import { PageQueryDto } from './page-query.dto.js';
+import { MAX_CURSOR_LENGTH, PageQueryDto } from './page-query.dto.js';
 
 type UsernameCursor = { username: string };
 
@@ -104,6 +104,20 @@ describe('PageQueryDto', () => {
     await expect(
       validateQuery({ limit: '50', cursor: 'abc' }),
     ).resolves.toEqual({ limit: 50, cursor: 'abc' });
+  });
+
+  it('NFR-8: a cursor longer than 200 characters gives 400 "Invalid cursor"; 200 is fine', async () => {
+    expect(MAX_CURSOR_LENGTH).toBe(200);
+    const tooLong = 'a'.repeat(201);
+    const longest = 'a'.repeat(200);
+
+    const error = await validateQuery({ cursor: tooLong }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).getResponse()).toMatchObject({
+      message: ['Invalid cursor'],
+    });
+
+    await expect(validateQuery({ cursor: longest })).resolves.toEqual({ cursor: longest });
   });
 
   it("NFR-8: limit=abc gives the message 'limit must be between 1 and 50' exactly once", async () => {

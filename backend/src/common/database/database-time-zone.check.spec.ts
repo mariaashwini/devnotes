@@ -8,7 +8,7 @@ function checkWith(row: TimeZoneRow): DatabaseTimeZoneCheck {
 }
 
 describe('DatabaseTimeZoneCheck', () => {
-  it('FR-5: starts when the database session is UTC (+00:00, UTC, or SYSTEM on a UTC machine)', async () => {
+  it('starts when the database session is UTC (+00:00, UTC, or SYSTEM on a UTC machine)', async () => {
     const utcRows: TimeZoneRow[] = [
       { zone: '+00:00', systemZone: 'IST', offsetMinutes: 0 },
       { zone: 'UTC', systemZone: 'UTC', offsetMinutes: '0' }, // the driver may send a string
@@ -20,7 +20,7 @@ describe('DatabaseTimeZoneCheck', () => {
     }
   });
 
-  it('FR-5: refuses to start when the session is +05:30', async () => {
+  it('refuses to start when the session is +05:30', async () => {
     const row = { zone: '+05:30', systemZone: 'UTC', offsetMinutes: 330 };
 
     await expect(checkWith(row).onApplicationBootstrap()).rejects.toThrow(
@@ -28,7 +28,7 @@ describe('DatabaseTimeZoneCheck', () => {
     );
   });
 
-  it('FR-5: refuses to start when the session is SYSTEM on a machine that is not UTC', async () => {
+  it('refuses to start when the session is SYSTEM on a machine that is not UTC', async () => {
     const rows: TimeZoneRow[] = [
       { zone: 'SYSTEM', systemZone: 'IST', offsetMinutes: 330 },
       // Europe/London in winter: offset 0 today, but +01:00 in summer

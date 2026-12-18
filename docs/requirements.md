@@ -94,6 +94,8 @@ The backend enforces every rule and returns 400 with a message per field. The fr
 | Page size (`limit`) | Optional; 1–50; default 10 for posts, 20 for tags and users | "limit must be between 1 and 50" |
 | IDs in URLs | Must be a valid UUID | 400 "Invalid id" (not 500) |
 
+Sign-in only checks that both fields are filled in ("Username is required", "Password is required"), with generous caps of 100 characters for the username and 200 for the password ("Username is too long", "Password is too long"), so oversized input is refused early.
+
 The password maximum is 72 because bcrypt, the hashing method, ignores anything after the first 72 bytes. Most characters are 1 byte, but letters such as "é" take 2 bytes in UTF-8, so a password must also be at most 72 bytes.
 
 ## Non-functional requirements

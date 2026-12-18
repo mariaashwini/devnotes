@@ -56,6 +56,7 @@ devnotes/
 │   │   ├── main.ts                    # creates the app, calls configureApp, listens
 │   │   ├── configure-app.ts           # helmet, CORS, global ValidationPipe, error filter (shared with e2e)
 │   │   ├── app.module.ts              # ConfigModule, TypeOrmModule, ThrottlerModule, feature modules
+│   │   ├── app.module.spec.ts         # NFR-3: the global 100-per-minute throttler
 │   │   ├── data-source.ts             # DataSource for the TypeORM migration CLI
 │   │   ├── config/
 │   │   │   └── env.validation.ts      # fails startup if a variable is missing
@@ -156,11 +157,13 @@ devnotes/
         │   └── tags.api.ts
         ├── auth/
         │   ├── AuthContext.tsx            # AuthProvider: token + user, signIn, signOut, check on page load
+        │   ├── AuthContext.spec.tsx       # FR-3: sign out clears the session
         │   ├── useAuth.ts                 # the context and the useAuth() hook
         │   ├── session.ts                 # reads and writes token + user in localStorage
         │   └── RequireAuth.tsx            # redirects visitors to /login?next=
         ├── hooks/
         │   ├── useCursorList.ts           # generic useInfiniteQuery for every cursor list; nextCursor null = no next page
+        │   ├── useCursorList.spec.ts
         │   ├── usePosts.ts                # useInfiniteQuery, usePost, useCreatePost, useDeletePost
         │   ├── useComments.ts             # useAddComment
         │   ├── useTags.ts
@@ -170,6 +173,7 @@ devnotes/
         │   ├── PostCard.tsx               # Card with title, author, date, tags, comment count
         │   ├── TagChip.tsx                # Tag that links to /tags/:name
         │   ├── LoadMore.tsx               # shared Load more Button
+        │   ├── LoadMore.spec.ts           # NFR-10: no button without a next page
         │   ├── Markdown.tsx               # react-markdown + rehype-sanitize
         │   ├── CommentList.tsx
         │   └── CommentForm.tsx
@@ -331,6 +335,8 @@ create(@CurrentUser() user: AuthUser, @Body() dto: CreatePostDto) {
   A 401 on a request that sent no token is left to the page.
 - `RequireAuth` wraps `/posts/new`, so visitors are redirected before the form loads.
 - Sign out just clears the stored token. Tokens can't be revoked before they expire; that's an accepted limitation of a 1-hour token without refresh.
+- **Known trade-off: the token is in `localStorage`.** Any script running on the page could read it, so a cross-site scripting (XSS) hole would leak sessions. The defence is NFR-4: post bodies, the only user-written HTML-like content, render only through `components/Markdown.tsx` (`react-markdown` with raw HTML disabled, then `rehype-sanitize`), never with `dangerouslySetInnerHTML`. An `httpOnly` cookie would hide the token from scripts, but it needs CSRF protection and cookie settings that this project doesn't cover.
+- `safeNextPath` also refuses `/login` and `/register` (with any sub-path, query string or hash, in any letter case) as `next`, so signing in never sends the user back to a sign-in page.
 
 ## Cursor pagination
 
@@ -344,7 +350,7 @@ Each list asks for "the next N items after this one" instead of "page 3", so new
 
 **How it works**
 
-1. The cursor is the last item's sort values, JSON-encoded and then base64url-encoded, e.g. `eyJjcmVhdGVkQXQiOi...`. A shared helper in `common/pagination` does the encoding and decoding; a cursor that doesn't decode returns 400.
+1. The cursor is the last item's sort values, JSON-encoded and then base64url-encoded, e.g. `eyJjcmVhdGVkQXQiOi...`. A shared helper in `common/pagination` does the encoding and decoding; a cursor that doesn't decode, or is longer than 200 characters, returns 400 "Invalid cursor".
 2. The query fetches `limit + 1` rows. If it gets the extra row, there's a next page: drop that row and encode the last kept item as `nextCursor`. Otherwise `nextCursor` is `null`.
 3. Posts compare on two columns, because two posts can share a timestamp:
 

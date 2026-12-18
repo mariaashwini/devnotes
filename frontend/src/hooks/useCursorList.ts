@@ -4,8 +4,9 @@ import type { Page } from '../api/types.ts'
 /**
  * Where the next page starts: the last page's nextCursor.
  * Returning undefined tells React Query there is no next page.
+ * (Exported for its unit test.)
  */
-function getNextCursor<T>(lastPage: Page<T>): string | undefined {
+export function getNextCursor<T>(lastPage: Page<T>): string | undefined {
   if (lastPage.nextCursor === null) {
     return undefined
   }

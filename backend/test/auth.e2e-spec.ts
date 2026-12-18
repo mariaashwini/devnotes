@@ -113,6 +113,20 @@ describe('Auth (e2e)', () => {
       expect(res.body).toEqual({ accessToken: expect.any(String), user });
     });
 
+    it('FR-2: a missing, empty or oversized field gives 400 with one message per field', async () => {
+      const cases: [Record<string, unknown>, string[]][] = [
+        [{}, ['Username is required', 'Password is required']],
+        [{ username: '   ', password: '' }, ['Username is required', 'Password is required']],
+        [{ username: 'a'.repeat(101), password: TEST_PASSWORD }, ['Username is too long']],
+        [{ username: 'ravi', password: 'a'.repeat(201) }, ['Password is too long']],
+      ];
+
+      for (const [body, messages] of cases) {
+        const res = await http().post('/auth/login').send(body).expect(400);
+        expect(res.body.message).toEqual(messages);
+      }
+    });
+
     it('FR-2: a wrong password and an unknown user give the same 401 message', async () => {
       await registerUser(ctx.app, 'login_check');
 

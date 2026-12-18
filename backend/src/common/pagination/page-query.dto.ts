@@ -1,7 +1,12 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, ValidateBy } from 'class-validator';
+import { IsOptional, IsString, MaxLength, ValidateBy } from 'class-validator';
 
 export const MAX_PAGE_LIMIT = 50;
+
+// The longest real cursor (posts: { createdAt, id }) is about 100 characters
+// once encoded, so 200 leaves room while refusing huge strings before they
+// are decoded.
+export const MAX_CURSOR_LENGTH = 200;
 const LIMIT_MESSAGE = `limit must be between 1 and ${MAX_PAGE_LIMIT}`;
 
 /**
@@ -31,6 +36,7 @@ function isPageLimit(value: unknown): boolean {
 export class PageQueryDto {
   @IsOptional()
   @IsString()
+  @MaxLength(MAX_CURSOR_LENGTH, { message: 'Invalid cursor' })
   cursor?: string;
 
   // One combined check instead of @IsInt + @Min + @Max, so a bad limit

@@ -141,6 +141,11 @@ describe('Users (e2e)', () => {
         .expect(400);
       expect(res.body.message).toBe('Invalid cursor');
     }
+
+    // Longer than MAX_CURSOR_LENGTH: refused by the DTO before decoding, so
+    // the message comes as a list, like every validation message.
+    const tooLong = await http().get(`/users?cursor=${'a'.repeat(201)}`).expect(400);
+    expect(tooLong.body.message).toEqual(['Invalid cursor']);
   });
 
   it('NFR-8: limit 0, 51 and abc give 400 "limit must be between 1 and 50" once; 1 and 50 are fine', async () => {

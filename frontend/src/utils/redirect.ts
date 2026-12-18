@@ -13,13 +13,39 @@ function hasSpaceOrControlCharacter(text: string): boolean {
   return false
 }
 
+// Pages that must never be the place to go back to after signing in:
+// sending a signed-in user to /login again would loop.
+const SIGN_IN_PAGES = ['/login', '/register']
+
+/**
+ * True for /login and /register, also with more after them: "/login/",
+ * "/login/extra", "/login?next=/x" or "/register#top". React Router matches
+ * paths case-insensitively, so "/Login" counts too. "/logins" does not.
+ */
+function isSignInPage(path: string): boolean {
+  const lowerPath = path.toLowerCase()
+  for (const page of SIGN_IN_PAGES) {
+    if (lowerPath === page) {
+      return true
+    }
+    if (lowerPath.startsWith(page)) {
+      const charAfterPage = lowerPath.charAt(page.length)
+      if (charAfterPage === '/' || charAfterPage === '?' || charAfterPage === '#') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 /** The sign-in page URL that brings the user back to `currentPath` afterwards. */
 export function loginPathFor(currentPath: string): string {
   return `/login?next=${encodeURIComponent(currentPath)}`
 }
 
 /**
- * Returns `next` only if it is a path inside this app, otherwise "/".
+ * Returns `next` only if it is a path inside this app, and not the sign-in
+ * or register page, otherwise "/".
  *
  * Security: without this check, a link like /login?next=https://evil.example
  * would send users to another site after they sign in (an "open redirect").
@@ -40,6 +66,9 @@ export function safeNextPath(next: string | null): string {
   }
   const secondChar = next.charAt(1)
   if (secondChar === '/' || secondChar === '\\') {
+    return '/'
+  }
+  if (isSignInPage(next)) {
     return '/'
   }
   return next
